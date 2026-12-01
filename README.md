@@ -1,8 +1,25 @@
 # Eclipse Apoapsis GitHub Actions
 
+[![Release](https://img.shields.io/github/v/release/eclipse-apoapsis/actions.svg)](https://github.com/eclipse-apoapsis/actions/releases/latest)
+
+## Versioning
+
+The actions in this repository are released together and follow [Semantic Versioning](https://semver.org/). Use the major tag, for example `v1`, to get compatible updates automatically, or pin a release or its commit SHA for full control. The changes of each release are listed in the [changelog](CHANGELOG.md).
+
 ## `setup-osc`
 
 This action provides an easy way to use the [ORT Server Client (OSC) CLI](https://eclipse-apoapsis.github.io/ort-server/docs/user-guide/cli/getting-started) in a GitHub workflow.
+
+### Usage
+
+```yaml
+steps:
+- name: Setup OSC
+  uses: eclipse-apoapsis/actions/setup-osc@v1
+  with:
+    url: https://ort-server.example.com
+    token: ${{ secrets.ORT_SERVER_TOKEN }}
+```
 
 ### Download
 
