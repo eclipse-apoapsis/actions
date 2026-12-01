@@ -2,5 +2,12 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>eclipse-apoapsis/renovate"
+  ],
+  "packageRules": [
+    {
+      "description": "Updates that are only used in CI do not affect the users of the actions, so they must not trigger a release.",
+      "matchFileNames": [".github/workflows/**"],
+      "semanticCommitType": "ci"
+    }
   ]
 }
