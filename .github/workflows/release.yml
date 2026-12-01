@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    branches:
+    - main
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    runs-on: ubuntu-26.04
+    permissions:
+      # Required to move the major tag. The release, its tag, and the release pull request are created with the
+      # GH_API_TOKEN.
+      contents: write
+    steps:
+    # Open or update the release pull request, and create the release once it is merged. The GH_API_TOKEN is used
+    # instead of the GITHUB_TOKEN, because pull requests created with the GITHUB_TOKEN do not trigger workflows.
+    - name: Run Release Please
+      uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      id: release
+      with:
+        token: ${{ secrets.GH_API_TOKEN }}
+
+    - name: Checkout Repository
+      if: ${{ steps.release.outputs.release_created == 'true' }}
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    # Move the major tag, for example v1, to the new release, so that users of the major tag get it.
+    - name: Update Major Tag
+      if: ${{ steps.release.outputs.release_created == 'true' }}
+      env:
+        TAG: ${{ steps.release.outputs.tag_name }}
+        MAJOR_TAG: v${{ steps.release.outputs.major }}
+      run: |
+        git fetch --quiet origin "refs/tags/$TAG:refs/tags/$TAG"
+        git tag --force "$MAJOR_TAG" "$TAG^{commit}"
+        git push --force origin "refs/tags/$MAJOR_TAG"
