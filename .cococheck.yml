@@ -1,0 +1,20 @@
+# CoCoCheck configuration.
+# See: https://github.com/coco-tools/cococheck/blob/main/docs/configuration.md
+---
+rules:
+  body_line_length:
+    max_length: 75
+  description_case:
+    case: sentence
+    severity: warning
+  header_length:
+    max_length: 75
+  no_trailing_whitespace:
+    severity: warning
+  required_footers:
+    tokens: [Signed-off-by]
+    ignore_authors:
+      # Renovate and release-please commits are created without a `Signed-off-by` footer.
+      - '^eclipse-apoapsis-bot '
+  scope_case:
+    enabled: false
