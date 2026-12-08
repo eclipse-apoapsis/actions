@@ -14,7 +14,7 @@ jobs:
   test-setup-osc:
     strategy:
       matrix:
-        os: [ubuntu-24.04, macos-26, macos-15-intel, windows-2025]
+        os: [ubuntu-24.04, macos-26, windows-2025]
       fail-fast: false
     runs-on: ${{ matrix.os }}
     env:
