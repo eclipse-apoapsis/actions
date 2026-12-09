@@ -7,7 +7,8 @@ inputs:
     default: server
   url:
     description: 'The base URL of the ORT Server instance'
-    required: true
+    required: false
+    default: https://api.ocaas.bosch.tech
   username:
     description: 'The username to authenticate with the ORT Server instance'
     required: false
