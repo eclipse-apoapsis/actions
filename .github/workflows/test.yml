@@ -17,35 +17,26 @@ jobs:
         os: [ubuntu-24.04, macos-26, windows-2025]
       fail-fast: false
     runs-on: ${{ matrix.os }}
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
     - name: Checkout Repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - name: Setup latest OSC (without Authentication)
+    - name: Setup OSC from the default ORT Server (without Authentication)
+      id: setup-osc
       uses: ./setup-osc
-      with:
-        osc-version: latest
-    - name: Get Version
+    - name: Verify Version
       shell: bash
       run: |
-        LATEST_VERSION=$(gh release view -R eclipse-apoapsis/ort-server --json tagName --jq .tagName)
-        [ "$(osc --version)" = "osc version $LATEST_VERSION" ]
-    - name: Setup fixed OSC (without Authentication)
+        [ -n "${{ steps.setup-osc.outputs.server-version }}" ]
+        [ "$(osc --version)" = "osc version ${{ steps.setup-osc.outputs.server-version }}" ]
+    - name: Setup OSC with ignored version (without Authentication)
+      id: ignored-version
       uses: ./setup-osc
       with:
+        url: https://api.ocaas.bosch.tech/
         osc-version: 0.48.0
-    - name: Get Version
+    - name: Verify Cache and ignored Version
       shell: bash
       run: |
-        [ "$(osc --version)" = "osc version 0.48.0" ]
-    - name: Cache fixed OSC (without Authentication)
-      id: cache-osc
-      uses: ./setup-osc
-      with:
-        osc-version: 0.48.0
-    - name: Verify Cache
-      shell: bash
-      run: |
-        [ "${{ steps.cache-osc.outputs.osc-cached }}" = "true" ]
-        [ "$(osc --version)" = "osc version 0.48.0" ]
+        [ "${{ steps.ignored-version.outputs.osc-cached }}" = "true" ]
+        [ "${{ steps.ignored-version.outputs.server-version }}" = "${{ steps.setup-osc.outputs.server-version }}" ]
+        [ "$(osc --version)" = "osc version ${{ steps.setup-osc.outputs.server-version }}" ]
