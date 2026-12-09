@@ -22,10 +22,12 @@ steps:
 
 ### Download
 
-`osc-version`: The version of OSC to set up. Supported values:
-  - "server" (default): Automatically downloads the OSC version matching the configured ORT Server instance.
-  - "latest": Downloads the latest released version of OSC.
-  - A specific version, e.g. "0.54.0".
+The action downloads OSC from the configured ORT Server instance (`url`, by default the OCaaS ORT Server), which
+provides the OSC version that matches the server version. The action fails if the ORT Server does not provide OSC for
+the operating system and architecture of the runner.
+
+`osc-version`: The action ignores this input and logs a notice if it is set to a version. The input remains available
+for backward compatibility.
 
 #### Configuration
 
