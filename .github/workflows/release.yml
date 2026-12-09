@@ -19,7 +19,7 @@ jobs:
     # Open or update the release pull request, and create the release once it is merged. The GH_API_TOKEN is used
     # instead of the GITHUB_TOKEN, because pull requests created with the GITHUB_TOKEN do not trigger workflows.
     - name: Run Release Please
-      uses: googleapis/release-please-action@21a2b05a5faf3c5fea4996318c611f7d506ce848 # v5.0.1
+      uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
       id: release
       with:
         token: ${{ secrets.GH_API_TOKEN }}
