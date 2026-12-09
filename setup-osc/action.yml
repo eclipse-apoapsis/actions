@@ -2,7 +2,7 @@ name: 'Setup ORT Server CLI'
 description: 'Setup the ORT Server CLI (OSC) to use in GitHub workflows.'
 inputs:
   osc-version:
-    description: 'The version of the ORT Server CLI to install. Defaults to the server version if not specified.'
+    description: 'Ignored. The action always installs the ORT Server CLI provided by the ORT Server instance.'
     required: false
     default: server
   url:
@@ -29,8 +29,8 @@ outputs:
     description: 'A boolean flag to indicate whether the OSC tool was already cached'
     value: ${{ steps.download-osc.outputs.osc-cached }}
   server-version:
-    description: 'The version of the ORT Server instance, if osc-version was set to server'
-    value: ${{ steps.get-server-version.outputs.server-version }}
+    description: 'The version of the ORT Server CLI provided by the ORT Server instance, which matches the server version'
+    value: ${{ steps.download-osc.outputs.server-version }}
 
 # language=bash
 runs:
@@ -53,178 +53,82 @@ runs:
           exit 1
         fi
 
-    - name: Get Server Version
-      if: ${{ inputs.osc-version == 'server' }}
-      id: get-server-version
-      shell: bash
-      env:
-        USERNAME: ${{ inputs.username }}
-        PASSWORD: ${{ inputs.password }}
-        TOKEN: ${{ inputs.token }}
-      run: |
-        # For security reasons, the /versions endpoint requires authentication [1].
-        # Use curl with the provided credentials to authenticate and fetch the server version.
-        # [1]: https://github.com/eclipse-apoapsis/actions/issues/33#issuecomment-3933821972
-        if [[ -z "${{ inputs.url }}" ]]; then
-          echo "::error::osc-version=server requires url to be configured."
-          exit 1
-        fi
-
-        # Fetch OIDC configuration from server.
-        echo "::notice::Fetching OIDC configuration from server..."
-        OIDC_RESPONSE=$(curl -sS "${{ inputs.url }}/api/v1/auth/oidc-config/cli")
-
-        # Extract access token URL and client ID from response.
-        SERVER_TOKEN_URL=$(echo "$OIDC_RESPONSE" | grep -o '"accessTokenUrl":"[^"]*"' | sed 's/"accessTokenUrl":"//' | sed 's/"//' || true)
-        SERVER_CLIENT_ID=$(echo "$OIDC_RESPONSE" | grep -o '"clientId":"[^"]*"' | sed 's/"clientId":"//' | sed 's/"//' || true)
-
-        # Allow user inputs to override server config.
-        TOKEN_URL="${{ inputs.token-url }}"
-        if [[ -z "$TOKEN_URL" ]]; then
-          TOKEN_URL="$SERVER_TOKEN_URL"
-        fi
-
-        CLIENT_ID="${{ inputs.client-id }}"
-        if [[ -z "$CLIENT_ID" ]]; then
-          CLIENT_ID="$SERVER_CLIENT_ID"
-        fi
-
-        if [[ -z "$TOKEN_URL" ]]; then
-          echo "::error::Failed to get access token URL from server OIDC config and no token-url input provided."
-          exit 1
-        fi
-
-        if [[ -z "$CLIENT_ID" ]]; then
-          echo "::error::Failed to get client ID from server OIDC config and no client-id input provided."
-          exit 1
-        fi
-
-        echo "::notice::Using token URL: $TOKEN_URL"
-        echo "::notice::Using client ID: $CLIENT_ID"
-
-        if [[ -n "$TOKEN" ]]; then
-          # Tokens generated in the ORT Server UI are offline (refresh) tokens.
-          # Exchange the token for an access token.
-          echo "::notice::Exchanging the provided token for an access token..."
-          TOKEN_RESPONSE=$(curl -sS -X POST "$TOKEN_URL" \
-            -H "Content-Type: application/x-www-form-urlencoded" \
-            -d "grant_type=refresh_token" \
-            --data-urlencode "refresh_token=$TOKEN" \
-            -d "client_id=$CLIENT_ID")
-        else
-          if [[ -z "$USERNAME" || -z "$PASSWORD" ]]; then
-            echo "::error::osc-version=server requires either token or username and password to be configured."
-            exit 1
-          fi
-
-          # Authenticate with Keycloak.
-          echo "::notice::Authenticating with Keycloak..."
-          TOKEN_RESPONSE=$(curl -sS -X POST "$TOKEN_URL" \
-            -H "Content-Type: application/x-www-form-urlencoded" \
-            -d "grant_type=password" \
-            --data-urlencode "username=$USERNAME" \
-            --data-urlencode "password=$PASSWORD" \
-            -d "client_id=$CLIENT_ID")
-        fi
-
-        # Extract access token ('|| true' prevents a silent exit due to 'pipefail' when no match is found).
-        ACCESS_TOKEN=$(echo "$TOKEN_RESPONSE" | grep -o '"access_token":"[^"]*"' | sed 's/"access_token":"//' | sed 's/"//' || true)
-
-        if [[ -z "$ACCESS_TOKEN" ]]; then
-          echo "::error::Failed to obtain access token."
-          exit 1
-        fi
-
-        # Mask the token from logs.
-        echo "::add-mask::$ACCESS_TOKEN"
-
-        # Get ORT Server version, capturing the HTTP status code for better error reporting.
-        echo "::notice::Fetching ORT Server version..."
-        VERSION_RESPONSE=$(curl -sS -w $'\n%{http_code}' -H "Authorization: Bearer $ACCESS_TOKEN" \
-          "${{ inputs.url }}/api/v1/versions")
-
-        HTTP_STATUS=$(echo "$VERSION_RESPONSE" | tail -n 1)
-        VERSION_BODY=$(echo "$VERSION_RESPONSE" | sed '$d')
-
-        if [[ "$HTTP_STATUS" != 2* ]]; then
-          echo "::error::Failed to get ORT Server version from API (HTTP status $HTTP_STATUS). Response: $VERSION_BODY"
-          exit 1
-        fi
-
-        SERVER_VERSION=$(echo "$VERSION_BODY" | sed -nE 's/.*"ORT Server"[[:space:]]*:[[:space:]]*"([0-9A-Za-z.+-]+)".*/\1/p')
-
-        if [[ -z "$SERVER_VERSION" ]]; then
-          echo "::error::Failed to parse ORT Server version from API response: $VERSION_BODY"
-          exit 1
-        fi
-
-        echo "::notice::ORT Server version: $SERVER_VERSION"
-        echo "server-version=$SERVER_VERSION" >> "$GITHUB_OUTPUT"
-
     - name: Download OSC
       id: download-osc
       shell: bash
+      env:
+        OSC_VERSION: ${{ inputs.osc-version }}
+        URL: ${{ inputs.url }}
       run: |
-        OSC_VERSION="${{ inputs.osc-version }}"
-
-        if [[ "$OSC_VERSION" = "server" ]]; then
-          SERVER_VERSION="${{ steps.get-server-version.outputs.server-version }}"
-          if [[ -z "$SERVER_VERSION" ]]; then
-            echo "::error::Server version not set."
-            exit 1
-          fi
-          OSC_VERSION="${SERVER_VERSION%%-*}"
-        elif [[ -z "$OSC_VERSION" || "$OSC_VERSION" = "latest" ]]; then
-          OSC_VERSION=$(curl -sI https://github.com/eclipse-apoapsis/ort-server/releases/latest \
-            | grep -i "location" | sed 's,.*/tag/,,' | tr -d '\r\n')
-
-          if [ -z "$OSC_VERSION" ]; then
-            echo "::error::Failed to get the latest OSC version."
-            exit 1
-          fi
+        # The ORT Server provides the OSC that matches its own version, so the action ignores the configured version.
+        if [[ -n "$OSC_VERSION" && "$OSC_VERSION" != "server" ]]; then
+          echo "::notice::The 'osc-version' input '$OSC_VERSION' is ignored. The action installs the OSC provided by the ORT Server."
         fi
 
-        if [[ -z "$OSC_VERSION" || "$OSC_VERSION" = "null" ]]; then
-          echo "::error::Failed to get the OSC version."
+        LOWERCASE_OS=$(echo "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')
+        LOWERCASE_ARCH=$(echo "$RUNNER_ARCH" | tr '[:upper:]' '[:lower:]')
+
+        if [ "$LOWERCASE_OS" = "windows" ]; then
+          ASSET_NAME="osc-cli-$LOWERCASE_OS-$LOWERCASE_ARCH.zip"
+          OSC_BINARY="osc.exe"
+        else
+          ASSET_NAME="osc-cli-$LOWERCASE_OS-$LOWERCASE_ARCH.tar.gz"
+          OSC_BINARY="osc"
+        fi
+
+        DOWNLOAD_URL="${URL%/}/api/v1/cli/download?os=$LOWERCASE_OS&arch=$LOWERCASE_ARCH"
+
+        mkdir -p "$RUNNER_TOOL_CACHE/osc"
+        STAGING_DIR=$(mktemp -d "$RUNNER_TOOL_CACHE/osc/.download-XXXXXX")
+        trap 'rm -rf "$STAGING_DIR"' EXIT
+
+        echo "::notice::Downloading OSC ($LOWERCASE_OS-$LOWERCASE_ARCH) from '$DOWNLOAD_URL'..."
+
+        HTTP_STATUS=$(curl -sSL -o "$STAGING_DIR/$ASSET_NAME" -w '%{http_code}' "$DOWNLOAD_URL") || {
+          echo "::error::Failed to connect to the ORT Server at '$URL'."
+          exit 1
+        }
+
+        if [[ "$HTTP_STATUS" != 200 ]]; then
+          RESPONSE_BODY=$(head -c 1000 "$STAGING_DIR/$ASSET_NAME" 2>/dev/null || true)
+          echo "::error::Failed to download OSC from the ORT Server (HTTP status $HTTP_STATUS). Response: $RESPONSE_BODY"
           exit 1
         fi
 
+        mkdir "$STAGING_DIR/bin"
+
+        if [ "$LOWERCASE_OS" = "windows" ]; then
+          unzip -q "$STAGING_DIR/$ASSET_NAME" -d "$STAGING_DIR/bin"
+        else
+          tar -xzf "$STAGING_DIR/$ASSET_NAME" -C "$STAGING_DIR/bin"
+        fi
+
+        # The first line of the output has the format "osc version <version>". Further lines only appear if OSC is
+        # already authenticated, e.g. on a self-hosted runner.
+        VERSION_OUTPUT=$("$STAGING_DIR/bin/$OSC_BINARY" --version)
+        OSC_VERSION=$(echo "$VERSION_OUTPUT" | sed -n '1s/^osc version //p' | tr -d '\r')
+
+        if [[ -z "$OSC_VERSION" ]]; then
+          echo "::error::Failed to determine the version of the downloaded OSC."
+          exit 1
+        fi
+
+        echo "::notice::The ORT Server provides OSC version $OSC_VERSION."
+        echo "server-version=$OSC_VERSION" >> "$GITHUB_OUTPUT"
+
         OSC_HOME=$RUNNER_TOOL_CACHE/osc/$OSC_VERSION
 
-        if [ ! -d "$OSC_HOME" ]; then
-          LOWERCASE_OS=$(echo $RUNNER_OS | tr '[:upper:]' '[:lower:]')
-          LOWERCASE_ARCH=$(echo $RUNNER_ARCH | tr '[:upper:]' '[:lower:]')
-
-          echo "::notice::Setting up OSC version $OSC_VERSION ($LOWERCASE_OS-$LOWERCASE_ARCH) in '$OSC_HOME'..."
-
-          mkdir -p "$OSC_HOME"
-
-          if [ "$LOWERCASE_OS" = "windows" ]; then
-            ASSET_NAME="osc-cli-$LOWERCASE_OS-$LOWERCASE_ARCH.zip"
-          else
-            ASSET_NAME="osc-cli-$LOWERCASE_OS-$LOWERCASE_ARCH.tar.gz"
-          fi
-
-          DOWNLOAD_URL="https://github.com/eclipse-apoapsis/ort-server/releases/download/$OSC_VERSION/$ASSET_NAME"
-
-          curl -sL -o "$ASSET_NAME" "$DOWNLOAD_URL"
-
-          if [ "$LOWERCASE_OS" = "windows" ]; then
-            unzip "$ASSET_NAME" -d "$OSC_HOME"
-          else
-            tar -xzf "$ASSET_NAME" -C "$OSC_HOME"
-          fi
-
-          rm "$ASSET_NAME"
-
-          echo "$OSC_HOME" >> "$GITHUB_PATH"
+        # Creating the directory is atomic, so only one of several concurrent jobs installs the version.
+        if mkdir "$OSC_HOME" 2>/dev/null; then
+          echo "::notice::Setting up OSC version $OSC_VERSION in '$OSC_HOME'..."
+          mv "$STAGING_DIR/bin/"* "$OSC_HOME/"
           echo "osc-cached=false" >> "$GITHUB_OUTPUT"
         else
           echo "::notice::OSC version $OSC_VERSION is already set up in '$OSC_HOME'."
-
-          echo "$OSC_HOME" >> "$GITHUB_PATH"
           echo "osc-cached=true" >> "$GITHUB_OUTPUT"
         fi
+
+        echo "$OSC_HOME" >> "$GITHUB_PATH"
 
     - name: Configure Authentication
       if: ${{ inputs.url != '' && (inputs.token != '' || (inputs.username != '' && inputs.password != '')) }}
