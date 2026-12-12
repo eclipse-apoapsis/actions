@@ -209,7 +209,10 @@ runs:
           curl -sL -o "$ASSET_NAME" "$DOWNLOAD_URL"
 
           if [ "$LOWERCASE_OS" = "windows" ]; then
-            unzip "$ASSET_NAME" -d "$OSC_HOME"
+            # Use the BSD tar that ships with Windows, as it can extract ZIP
+            # archives. A plain `tar` would resolve to Git Bash's GNU tar,
+            # which cannot.
+            "$SYSTEMROOT/System32/tar.exe" -xf "$ASSET_NAME" -C "$OSC_HOME"
           else
             tar -xzf "$ASSET_NAME" -C "$OSC_HOME"
           fi
