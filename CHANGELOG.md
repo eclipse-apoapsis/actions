@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/eclipse-apoapsis/actions/compare/v1.0.0...v1.0.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **setup-osc:** Extract the OSC ZIP archive with Windows' own `tar.exe` ([20c1fdc](https://github.com/eclipse-apoapsis/actions/commit/20c1fdc72b9bfa791aa113d231c580fd30510e42))
+
 ## 1.0.0 (2026-12-02)
 
 This is the first release of the `setup-osc` action. Use it via the major version tag, `eclipse-apoapsis/actions/setup-osc@v1`, or pin it to a commit SHA.
